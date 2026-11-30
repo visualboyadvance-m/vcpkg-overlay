@@ -43,8 +43,8 @@ endif()
 # vcpkg-daily.ps1 rewrites these six by name and updates them together. Their
 # being set() rather than written into the calls below is what lets it do that
 # without counting lines.
-set(WX_REF        c91fe6f2770b313fa74263166dc42f00880f7878)
-set(WX_SHA512     219ba90cd05656cc111e81daf10fc121b5f519397dd735dd429796976b9fac1997881b1cc106c816487b0beabf3226855b3a000d283b7ffcc92b9255920e6251)
+set(WX_REF        9dae5ace16046ef3a6743d73bf24b547cba684a2)
+set(WX_SHA512     e6231e9be5597fb22037a715c0be26e036d21eea82a320b949207a4d0a0acdf8eed86abdbd3e17953edfdcdf6bb23ffef2157ce3236ed5708282b6d2f89cb386)
 set(LEXILLA_REF   e2b749b72440213e010e6c2c0b89a2e4c33fed2f)
 set(LEXILLA_SHA512 cdbb75d4be234b6ab9c0992470b0ec06641a2af1497ca162255b8c1d3c5be7bf19a2f61a636ec03b57adc5e18d1fd0e6234b10114b8e78deb11c4c8a92a0891b)
 set(SCINTILLA_REF 0b90f31ced23241054e8088abb50babe9a44ae67)
