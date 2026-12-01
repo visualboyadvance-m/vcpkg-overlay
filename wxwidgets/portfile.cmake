@@ -119,11 +119,22 @@ vcpkg_check_features(
 )
 
 set(OPTIONS_RELEASE "")
-if(NOT "debug-support" IN_LIST FEATURES)
-    list(APPEND OPTIONS_RELEASE "-DwxBUILD_DEBUG_LEVEL=0")
-endif()
 
 set(OPTIONS "")
+
+# Both builds at the debug level the installed headers will claim. Without
+# debug-support, debug.h is rewritten below to default wxDEBUG_LEVEL to 0 for
+# every consumer, Debug ones included -- nothing else defines it, and
+# __WXDEBUG__ is undefined again at level 0 -- so a debug library left at wx's
+# default of 1 is one the consumer's own code does not agree with. The
+# functions whose definition depends on the level are where that shows: at 0
+# wx/strvararg.h defines wxFormatString::Validate() inline, at 1 strvararg.cpp
+# defines it out of line, and a Debug link pulling both in fails -- MSVC's
+# LNK2005, which stopped visualboyadvance-m's Debug CI at rpi_proxy_test from
+# 2026-11-27. Upstream sets level 0 for release alone and has the same mismatch.
+if(NOT "debug-support" IN_LIST FEATURES)
+    list(APPEND OPTIONS "-DwxBUILD_DEBUG_LEVEL=0")
+endif()
 if(VCPKG_TARGET_IS_WINDOWS AND (VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64" OR VCPKG_TARGET_ARCHITECTURE STREQUAL "arm"))
     list(APPEND OPTIONS
         -DwxUSE_STACKWALKER=OFF
