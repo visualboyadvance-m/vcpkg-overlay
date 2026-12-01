@@ -89,6 +89,25 @@ file(ARCHIVE_EXTRACT
 file(REMOVE_RECURSE "${SOURCE_PATH}/src/stc/scintilla")
 file(RENAME "${SOURCE_PATH}/scintilla-${SCINTILLA_REF}" "${SOURCE_PATH}/src/stc/scintilla")
 
+# The installed layout carries wx's major.minor -- lib/cmake/wxWidgets-3.3,
+# include/wx-3.3, wxrc-3.3, and the 33 in wxbase33u.lib -- so read it from the
+# source being built rather than writing it down. It was written down, and when
+# master went to 3.9 on 2026-11-26 every triplet failed in
+# vcpkg_cmake_config_fixup on "lib/cmake/wxWidgets-3.3 does not exist", every
+# day until this was changed.
+file(STRINGS "${SOURCE_PATH}/include/wx/version.h" wx_version_lines
+    REGEX "^#define wx(MAJOR|MINOR)_VERSION[ \t]+[0-9]+")
+foreach(line IN LISTS wx_version_lines)
+    if(line MATCHES "wx(MAJOR|MINOR)_VERSION[ \t]+([0-9]+)")
+        set(WX_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
+    endif()
+endforeach()
+if(NOT DEFINED WX_MAJOR OR NOT DEFINED WX_MINOR)
+    message(FATAL_ERROR "Could not read wxMAJOR_VERSION and wxMINOR_VERSION from include/wx/version.h")
+endif()
+set(WX_VERSION_DIR   "${WX_MAJOR}.${WX_MINOR}") # 3.9
+set(WX_VERSION_INFIX "${WX_MAJOR}${WX_MINOR}")  # 39, for vcpkg-cmake-wrapper.cmake
+
 vcpkg_check_features(
     OUT_FEATURE_OPTIONS FEATURE_OPTIONS
     FEATURES
@@ -268,7 +287,7 @@ vcpkg_cmake_configure(
 )
 
 vcpkg_cmake_install()
-vcpkg_cmake_config_fixup(CONFIG_PATH lib/cmake/wxWidgets-3.3)
+vcpkg_cmake_config_fixup(CONFIG_PATH lib/cmake/wxWidgets-${WX_VERSION_DIR})
 
 # The CMake export is not ready for use: It lacks a config file.
 file(REMOVE_RECURSE
@@ -278,7 +297,7 @@ file(REMOVE_RECURSE
 
 set(tools wxrc)
 if(NOT VCPKG_TARGET_IS_WINDOWS)
-    list(APPEND tools wxrc-3.3)
+    list(APPEND tools wxrc-${WX_VERSION_DIR})
     file(MAKE_DIRECTORY "${CURRENT_PACKAGES_DIR}/tools/${PORT}")
     file(RENAME "${CURRENT_PACKAGES_DIR}/bin/wx-config" "${CURRENT_PACKAGES_DIR}/tools/${PORT}/wx-config")
     if(NOT VCPKG_BUILD_TYPE)
@@ -375,7 +394,7 @@ if(NOT "debug-support" IN_LIST FEATURES)
     if(VCPKG_TARGET_IS_WINDOWS)
         vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/wx/debug.h" "#define wxDEBUG_LEVEL 1" "#define wxDEBUG_LEVEL 0")
     else()
-        vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/wx-3.3/wx/debug.h" "#define wxDEBUG_LEVEL 1" "#define wxDEBUG_LEVEL 0")
+        vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/wx-${WX_VERSION_DIR}/wx/debug.h" "#define wxDEBUG_LEVEL 1" "#define wxDEBUG_LEVEL 0")
     endif()
 endif()
 
