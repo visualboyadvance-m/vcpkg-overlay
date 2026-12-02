@@ -24,6 +24,7 @@ vcpkg_from_github(
         unix/no-static-libs-for-shared.patch
         openssl-4.1.0-winxp.diff
         out-of-tree-configuration-h.patch
+        aes-riscv64-call-plt.patch # direct jal to a global symbol cannot link into a shared object
 )
 
 vcpkg_list(SET CONFIGURE_OPTIONS
