@@ -104,13 +104,22 @@ in uxtheme.h and the types these are declared in terms of.
   wxCalendarCtrl::HitTest() in src/msw/calctrl.cpp keeps the structure the
   headers give it: it runs on every version, and WinStruct sets cbSize from
   the type, which is how comctl32 is told which layout it was handed.
+- Reach BeginBufferedPaint(), EndBufferedPaint() and GetBufferedPaintBits()
+  through wxMSWBackCompatGUI, and declare HPAINTBUFFER, BP_BUFFERFORMAT and
+  BP_PAINTPARAMS in wx/msw/private/backcompatgui.h when the headers have not.
+  The dark mode custom paint of the spin buttons and of the calendar in
+  src/msw/darkmode.cpp uses them, and they are Vista behind the same NTDDI
+  gate: an XP build did not compile, on "'HPAINTBUFFER' was not declared in
+  this scope", and a static import would stop the binary loading on XP.
+  Without them BeginBufferedPaint() returns nullptr, as it does on failure,
+  and both callers already paint straight into the target DC then.
 
 Co-Authored-By: Rafael Kitover <rkitover@gmail.com>
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 ---
  include/wx/msw/chkconf.h               |  21 +++
  include/wx/msw/private/backcompat.h    | 268 ++++++++++++++++++++++++++++++++
- include/wx/msw/private/backcompatgui.h |  76 +++++++++
+ include/wx/msw/private/backcompatgui.h | 165 ++++++++++++++++++++
  include/wx/msw/private/filedialog.h    |   4 +-
  include/wx/msw/private/fswatcher.h     |   3 +-
  include/wx/msw/private/msgdlg.h        |  13 +-
@@ -121,7 +130,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
  src/generic/printps.cpp                |  21 ++-
  src/msw/app.cpp                        |   8 +-
  src/msw/artmsw.cpp                     |   6 +-
- src/msw/darkmode.cpp                   |  93 ++++++++++-
+ src/msw/darkmode.cpp                   | 107 ++++++++++++-
  src/msw/datectrl.cpp                   |  25 +++
  src/msw/dirdlg.cpp                     |   6 +-
  src/msw/filedlg.cpp                    |   7 +-
@@ -140,7 +149,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
  src/msw/utilsgui.cpp                   |   7 +
  src/msw/uxtheme.cpp                    |  12 ++
  src/msw/window.cpp                     |  89 +++++++++++
- 32 files changed, 1191 insertions(+), 81 deletions(-)
+ 32 files changed, 1289 insertions(+), 86 deletions(-)
 
 diff --git a/include/wx/msw/chkconf.h b/include/wx/msw/chkconf.h
 index 143a9c7..d7adf76 100644
@@ -450,10 +459,10 @@ index 0000000..3d7642e
 +#endif // WX_MSW_PRIVATE_BACKCOMPAT_H_
 diff --git a/include/wx/msw/private/backcompatgui.h b/include/wx/msw/private/backcompatgui.h
 new file mode 100644
-index 0000000..8316583
+index 0000000..d57863d
 --- /dev/null
 +++ b/include/wx/msw/private/backcompatgui.h
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,165 @@
 +/////////////////////////////////////////////////////////////////////////////
 +// Name:        wx/msw/private/backcompatgui.h
 +// Purpose:     wxMSWBackCompat's counterpart for GUI-only libraries
@@ -467,6 +476,38 @@ index 0000000..8316583
 +
 +#include "wx/dynlib.h"
 +#include "wx/msw/uxtheme.h"
++
++// The buffered paint API is Vista, and mingw-w64 and the Windows SDK alike
++// declare it only from NTDDI 0x06000000, so a build targeting XP does not see
++// the types at all. Declare them as <uxtheme.h> does; the functions themselves
++// are reached through wxMSWBackCompatGUI below, never imported.
++#ifndef BPPF_ERASE
++
++typedef HANDLE HPAINTBUFFER;
++
++typedef enum _BP_BUFFERFORMAT
++{
++    BPBF_COMPATIBLEBITMAP,
++    BPBF_DIB,
++    BPBF_TOPDOWNDIB,
++    BPBF_TOPDOWNMONODIB
++} BP_BUFFERFORMAT;
++
++#define BPBF_COMPOSITED BPBF_TOPDOWNDIB
++
++#define BPPF_ERASE     0x0001
++#define BPPF_NOCLIP    0x0002
++#define BPPF_NONCLIENT 0x0004
++
++typedef struct _BP_PAINTPARAMS
++{
++    DWORD cbSize;
++    DWORD dwFlags;
++    const RECT* prcExclude;
++    const BLENDFUNCTION* pBlendFunction;
++} BP_PAINTPARAMS, *PBP_PAINTPARAMS;
++
++#endif // !BPPF_ERASE
 +
 +// ----------------------------------------------------------------------------
 +// wxMSWBackCompatGUI
@@ -508,10 +549,58 @@ index 0000000..8316583
 +                               cchText, dwTextFlags, 0, pRect);
 +    }
 +
++    // The buffered paint API, all of it Vista or later.
++    //
++    // Before Vista BeginBufferedPaint() returns nullptr, which is what it
++    // returns on failure anyway: the callers -- the dark mode custom paint,
++    // which XP never reaches for want of dark mode -- already paint straight
++    // into the target DC then. The other two are only ever given what it
++    // returned, so they are not reached at all without it, and fail if they
++    // are.
++    HPAINTBUFFER BeginBufferedPaint(HDC hdcTarget, const RECT* prcTarget,
++                                    BP_BUFFERFORMAT dwFormat,
++                                    BP_PAINTPARAMS* pPaintParams,
++                                    HDC* phdc) const
++    {
++        if ( m_pfnBeginBufferedPaint )
++        {
++            return m_pfnBeginBufferedPaint(hdcTarget, prcTarget, dwFormat,
++                                           pPaintParams, phdc);
++        }
++
++        if ( phdc )
++            *phdc = nullptr;
++
++        return nullptr;
++    }
++
++    HRESULT EndBufferedPaint(HPAINTBUFFER hBufferedPaint,
++                             BOOL fUpdateTarget) const
++    {
++        return m_pfnEndBufferedPaint
++                ? m_pfnEndBufferedPaint(hBufferedPaint, fUpdateTarget)
++                : E_NOTIMPL;
++    }
++
++    HRESULT GetBufferedPaintBits(HPAINTBUFFER hBufferedPaint,
++                                 RGBQUAD** ppbBuffer, int* pcxRow) const
++    {
++        return m_pfnGetBufferedPaintBits
++                ? m_pfnGetBufferedPaintBits(hBufferedPaint, ppbBuffer, pcxRow)
++                : E_NOTIMPL;
++    }
++
 +private:
 +    typedef HRESULT (WINAPI *DrawThemeTextEx_t)(HTHEME, HDC, int, int, LPCWSTR,
 +                                                int, DWORD, LPRECT,
 +                                                const DTTOPTS*);
++    typedef HPAINTBUFFER (WINAPI *BeginBufferedPaint_t)(HDC, const RECT*,
++                                                        BP_BUFFERFORMAT,
++                                                        BP_PAINTPARAMS*,
++                                                        HDC*);
++    typedef HRESULT (WINAPI *EndBufferedPaint_t)(HPAINTBUFFER, BOOL);
++    typedef HRESULT (WINAPI *GetBufferedPaintBits_t)(HPAINTBUFFER, RGBQUAD**,
++                                                     int*);
 +
 +    wxMSWBackCompatGUI()
 +    {
@@ -522,9 +611,18 @@ index 0000000..8316583
 +
 +        m_pfnDrawThemeTextEx = (DrawThemeTextEx_t)
 +            dllUxTheme.RawGetSymbol("DrawThemeTextEx");
++        m_pfnBeginBufferedPaint = (BeginBufferedPaint_t)
++            dllUxTheme.RawGetSymbol("BeginBufferedPaint");
++        m_pfnEndBufferedPaint = (EndBufferedPaint_t)
++            dllUxTheme.RawGetSymbol("EndBufferedPaint");
++        m_pfnGetBufferedPaintBits = (GetBufferedPaintBits_t)
++            dllUxTheme.RawGetSymbol("GetBufferedPaintBits");
 +    }
 +
 +    DrawThemeTextEx_t m_pfnDrawThemeTextEx = nullptr;
++    BeginBufferedPaint_t m_pfnBeginBufferedPaint = nullptr;
++    EndBufferedPaint_t m_pfnEndBufferedPaint = nullptr;
++    GetBufferedPaintBits_t m_pfnGetBufferedPaintBits = nullptr;
 +
 +    wxDECLARE_NO_COPY_CLASS(wxMSWBackCompatGUI);
 +};
@@ -921,10 +1019,17 @@ index 7c65e5a..b2e3468 100644
      return false;
  }
 diff --git a/src/msw/darkmode.cpp b/src/msw/darkmode.cpp
-index 5076058..6ddba60 100644
+index 5076058..49c3a5d 100644
 --- a/src/msw/darkmode.cpp
 +++ b/src/msw/darkmode.cpp
-@@ -150,6 +150,95 @@ wxDarkModeSettings::~wxDarkModeSettings() = default;
+@@ -144,12 +144,102 @@ wxDarkModeSettings::~wxDarkModeSettings() = default;
+ 
+ #include "wx/msw/dc.h"
+ 
++#include "wx/msw/private/backcompatgui.h"
+ #include "wx/msw/private/custompaint.h"
+ #include "wx/msw/private/menu.h"
+ #include "wx/msw/private/metrics.h"
  
  #include <memory>
  
@@ -1020,7 +1125,7 @@ index 5076058..6ddba60 100644
  #if wxUSE_LOG_TRACE
  static const char* TRACE_DARKMODE = "msw-darkmode";
  #endif // wxUSE_LOG_TRACE
-@@ -859,7 +948,7 @@ HandleMenuMessage(WXLRESULT* result,
+@@ -859,7 +949,7 @@ HandleMenuMessage(WXLRESULT* result,
                      drawTextFlags |= DT_HIDEPREFIX;
  
                  wxUxThemeHandle menuTheme(w, L"Menu");
@@ -1029,7 +1134,36 @@ index 5076058..6ddba60 100644
                                    buf, mii.cch, drawTextFlags, rcItem,
                                    &textOpts);
              }
-@@ -1411,7 +1500,7 @@ CalendarMouseEvent(HWND hwnd, WXUINT msg, LPARAM lParam, wxDateTime& mousePos)
+@@ -1319,7 +1409,8 @@ void DrawSpinButton(HWND hwnd, WXWNDPROC wndProc)
+     HDC hdc = ::BeginPaint(hwnd, &ps);
+     const RECT rc = wxGetClientRect(hwnd);
+     HDC hdcMem = nullptr;
+-    HPAINTBUFFER hbp = ::BeginBufferedPaint(hdc, &rc, BPBF_TOPDOWNDIB,
++    const wxMSWBackCompatGUI& backCompat = wxMSWBackCompatGUI::Get();
++    HPAINTBUFFER hbp = backCompat.BeginBufferedPaint(hdc, &rc, BPBF_TOPDOWNDIB,
+         nullptr, &hdcMem);
+     if ( hbp )
+     {
+@@ -1342,7 +1433,8 @@ void DrawSpinButton(HWND hwnd, WXWNDPROC wndProc)
+         // Invert the pixels, if needed.
+         RGBQUAD* data = nullptr;
+         int cxRow = 0;
+-        if ( shouldInvert && SUCCEEDED(::GetBufferedPaintBits(hbp, &data, &cxRow)) )
++        if ( shouldInvert &&
++                SUCCEEDED(backCompat.GetBufferedPaintBits(hbp, &data, &cxRow)) )
+         {
+             auto* end = data + cxRow * (rc.bottom - rc.top);
+             while ( data < end )
+@@ -1380,7 +1472,7 @@ void DrawSpinButton(HWND hwnd, WXWNDPROC wndProc)
+             ::LineTo(hdcMem, rc.left - 1, rc.bottom - 1);
+         }
+ 
+-        ::EndBufferedPaint(hbp, true);
++        backCompat.EndBufferedPaint(hbp, true);
+     }
+     else
+         MSWDefWindowProc(wndProc, hwnd, WM_PRINTCLIENT, (WPARAM)hdc, PRF_CLIENT);
+@@ -1411,7 +1503,7 @@ CalendarMouseEvent(HWND hwnd, WXUINT msg, LPARAM lParam, wxDateTime& mousePos)
      bool inBody = false;
      if ( msg == WM_MOUSEMOVE )
      {
@@ -1038,6 +1172,25 @@ index 5076058..6ddba60 100644
          ht.pt.x = GET_X_LPARAM(lParam);
          ht.pt.y = GET_Y_LPARAM(lParam);
          ::SendMessage(hwnd, MCM_HITTEST, 0, (LPARAM)&ht);
+@@ -1442,7 +1534,8 @@ void CalendarPaint(HWND hwnd, WXWNDPROC wndProc,
+     HDC hdc = ::BeginPaint(hwnd, &ps);
+     const RECT rcClient = wxGetClientRect(hwnd);
+     HDC hdcMem = nullptr;
+-    HPAINTBUFFER hbp = ::BeginBufferedPaint(hdc, &rcClient,
++    const wxMSWBackCompatGUI& backCompat = wxMSWBackCompatGUI::Get();
++    HPAINTBUFFER hbp = backCompat.BeginBufferedPaint(hdc, &rcClient,
+         BPBF_COMPATIBLEBITMAP, nullptr, &hdcMem);
+     if ( !hbp )
+     {
+@@ -1590,7 +1683,7 @@ void CalendarPaint(HWND hwnd, WXWNDPROC wndProc,
+         ::DrawText(hdcMem, &next, 1, &info.rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+     }
+ 
+-    ::EndBufferedPaint(hbp, true);
++    backCompat.EndBufferedPaint(hbp, true);
+     ::EndPaint(hwnd, &ps);
+ }
+ 
 diff --git a/src/msw/datectrl.cpp b/src/msw/datectrl.cpp
 index 4abb620..5c30724 100644
 --- a/src/msw/datectrl.cpp
