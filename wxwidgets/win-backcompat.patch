@@ -86,62 +86,61 @@ in uxtheme.h and the types these are declared in terms of.
   to the default timeout the way it would for any other unsupported query.
 - Declare DATETIMEPICKERINFO and DTM_GETDATETIMEPICKERINFO in
   src/msw/datectrl.cpp, and MCGRIDINFO with its MCGIP_*/MCGIF_* constants and
-  MCM_GETCALENDARGRIDINFO in src/msw/calctrl.cpp, when the headers have not.
+  MCM_GETCALENDARGRIDINFO in src/msw/darkmode.cpp, when the headers have not.
   All of them are Vista, and mingw-w64 and the Windows SDK alike declare them
-  only from NTDDI 0x06000000, so an XP build did not compile at all: 18 errors
-  in calctrl.cpp and 4 in datectrl.cpp, starting with "'MCGRIDINFO' was not
-  declared in this scope". Nothing beyond the declarations is needed. The sole
-  use of either is the dark mode custom paint, which XP never reaches for want
-  of dark mode, and the message would in any case fail on a comctl32 that does
-  not know it, leaving the zeroed WinStruct that both drawing paths already
-  test for.
+  only from NTDDI 0x06000000, so an XP build did not compile at all, starting
+  with "'MCGRIDINFO' was not declared in this scope". Nothing beyond the
+  declarations is needed. The sole use of either is the dark mode custom
+  paint of the date picker and of the calendar (CalendarPaint() in
+  darkmode.cpp), which XP never reaches for want of dark mode, and the message
+  would in any case fail on a comctl32 that does not know it, leaving the
+  zeroed WinStruct that both drawing paths already test for.
 - Declare MCM_GETCURRENTVIEW, MCM_GETCALENDARCOUNT and the MCMV_* view
-  identifiers in src/msw/calctrl.cpp for the same reason, and give its dark
-  mode mouse tracking a wxMCHITTESTINFO with the full Vista layout. The three
-  fields it reads -- iOffset, iRow and iCol -- were added to MCHITTESTINFO in
-  Vista behind that same NTDDI gate, and unlike a constant the structure
-  cannot be re-declared, because <commctrl.h> has already defined it without
-  them. wxCalendarCtrl::HitTest() keeps the structure the headers give it: it
-  runs on every version, and WinStruct sets cbSize from the type, which is how
-  comctl32 is told which layout it was handed.
+  identifiers in src/msw/darkmode.cpp for the same reason, and give the
+  calendar's dark mode mouse tracking, CalendarMouseEvent(), a wxMCHITTESTINFO
+  with the full Vista layout. The fields added to MCHITTESTINFO in Vista sit
+  behind that same NTDDI gate, and unlike a constant the structure cannot be
+  re-declared, because <commctrl.h> has already defined it without them.
+  wxCalendarCtrl::HitTest() in src/msw/calctrl.cpp keeps the structure the
+  headers give it: it runs on every version, and WinStruct sets cbSize from
+  the type, which is how comctl32 is told which layout it was handed.
 
 Co-Authored-By: Rafael Kitover <rkitover@gmail.com>
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 ---
- include/wx/msw/chkconf.h               |  21 +++++
- include/wx/msw/private/backcompat.h    | 268 +++++++++++++++++++++++++++++++++++++++++++++++++++++
- include/wx/msw/private/backcompatgui.h |  76 +++++++++++++++
+ include/wx/msw/chkconf.h               |  21 +++
+ include/wx/msw/private/backcompat.h    | 268 ++++++++++++++++++++++++++++++++
+ include/wx/msw/private/backcompatgui.h |  76 +++++++++
  include/wx/msw/private/filedialog.h    |   4 +-
  include/wx/msw/private/fswatcher.h     |   3 +-
- include/wx/msw/private/msgdlg.h        |  13 ++-
- include/wx/msw/private/taskdlg.h       |   8 ++
- include/wx/msw/uxtheme.h               |  59 +++++++++++-
- src/common/translation.cpp             |  26 +++---
+ include/wx/msw/private/msgdlg.h        |  13 +-
+ include/wx/msw/private/taskdlg.h       |   8 +
+ include/wx/msw/uxtheme.h               |  59 ++++++-
+ src/common/translation.cpp             |  26 ++--
  src/generic/infobar.cpp                |  10 ++
- src/generic/printps.cpp                |  21 ++++-
+ src/generic/printps.cpp                |  21 ++-
  src/msw/app.cpp                        |   8 +-
  src/msw/artmsw.cpp                     |   6 +-
- src/msw/calctrl.cpp                    |  89 ++++++++++++++++++++
- src/msw/darkmode.cpp                   |   2 +-
- src/msw/datectrl.cpp                   |  25 +++++
+ src/msw/darkmode.cpp                   |  93 ++++++++++-
+ src/msw/datectrl.cpp                   |  25 +++
  src/msw/dirdlg.cpp                     |   6 +-
  src/msw/filedlg.cpp                    |   7 +-
  src/msw/graphicsd2d.cpp                |   5 +-
- src/msw/hyperlink.cpp                  |  13 +++
- src/msw/msgdlg.cpp                     |  12 +++
- src/msw/power.cpp                      |  15 ++-
- src/msw/registry.cpp                   |  11 ++-
+ src/msw/hyperlink.cpp                  |  13 ++
+ src/msw/msgdlg.cpp                     |  12 ++
+ src/msw/power.cpp                      |  15 +-
+ src/msw/registry.cpp                   |  11 +-
  src/msw/renderer.cpp                   |   2 +-
  src/msw/richmsgdlg.cpp                 |   2 +
- src/msw/taskbar.cpp                    |   8 ++
- src/msw/taskdlg.cpp                    |   8 ++
- src/msw/toolbar.cpp                    |  11 +++
- src/msw/uilocale.cpp                   | 191 ++++++++++++++++++++++++++++----------
- src/msw/utils.cpp                      | 232 +++++++++++++++++++++++++++++++++++++++++++++-
- src/msw/utilsgui.cpp                   |   7 ++
- src/msw/uxtheme.cpp                    |  12 +++
- src/msw/window.cpp                     |  89 ++++++++++++++++++
- 33 files changed, 1145 insertions(+), 80 deletions(-)
+ src/msw/taskbar.cpp                    |   8 +
+ src/msw/taskdlg.cpp                    |   8 +
+ src/msw/toolbar.cpp                    |  11 ++
+ src/msw/uilocale.cpp                   | 191 +++++++++++++++++------
+ src/msw/utils.cpp                      | 232 ++++++++++++++++++++++++++-
+ src/msw/utilsgui.cpp                   |   7 +
+ src/msw/uxtheme.cpp                    |  12 ++
+ src/msw/window.cpp                     |  89 +++++++++++
+ 32 files changed, 1191 insertions(+), 81 deletions(-)
 
 diff --git a/include/wx/msw/chkconf.h b/include/wx/msw/chkconf.h
 index 143a9c7..d7adf76 100644
@@ -729,7 +728,7 @@ index d70c39f..7ed59e3 100644
  // wxUxThemeHandle: encapsulates ::Open/CloseThemeData()
  // ----------------------------------------------------------------------------
 diff --git a/src/common/translation.cpp b/src/common/translation.cpp
-index 4cde674..7b3a4d2 100644
+index 43562c8..eef24c6 100644
 --- a/src/common/translation.cpp
 +++ b/src/common/translation.cpp
 @@ -51,6 +51,7 @@
@@ -740,7 +739,7 @@ index 4cde674..7b3a4d2 100644
  #endif
  
  #ifdef __MINGW32__
-@@ -1512,11 +1513,16 @@ namespace
+@@ -1521,11 +1522,16 @@ namespace
  class UntranslatedStringHolder
  {
  private:
@@ -760,7 +759,7 @@ index 4cde674..7b3a4d2 100644
      }
  
  public:
-@@ -1526,30 +1532,22 @@ public:
+@@ -1535,30 +1541,22 @@ public:
      {
          static const wxString emptyString;
  
@@ -795,10 +794,10 @@ index 4cde674..7b3a4d2 100644
  };
  
 diff --git a/src/generic/infobar.cpp b/src/generic/infobar.cpp
-index c9b1001..c1a8047 100644
+index 20af897..89453db 100644
 --- a/src/generic/infobar.cpp
 +++ b/src/generic/infobar.cpp
-@@ -600,6 +600,16 @@ int GetDefaultTimeout()
+@@ -602,6 +602,16 @@ int GetDefaultTimeout()
  #ifdef __WXMSW__
      // Use the value of "Dismiss notifications after this amount of time"
      // accessibility option if it's available.
@@ -870,10 +869,10 @@ index 9fe33ee..d40ae9d 100644
      wxEndBusyCursor();
  
 diff --git a/src/msw/app.cpp b/src/msw/app.cpp
-index 941f7d7..f1ef968 100644
+index 30896bc..5f0c16a 100644
 --- a/src/msw/app.cpp
 +++ b/src/msw/app.cpp
-@@ -71,6 +71,7 @@
+@@ -72,6 +72,7 @@
  #include <ctype.h>
  
  #include "wx/msw/missing.h"
@@ -881,7 +880,7 @@ index 941f7d7..f1ef968 100644
  
  // instead of including <shlwapi.h> which is not part of the core SDK and not
  // shipped at all with other compilers, we always define the parts of it we
-@@ -501,9 +502,13 @@ bool wxApp::Initialize(int& argc_, wxChar **argv_)
+@@ -513,9 +514,13 @@ bool wxApp::Initialize(int& argc_, wxChar **argv_)
      const wxString className(wxTheApp->GetClassName());
      if ( !className.empty() )
      {
@@ -896,7 +895,7 @@ index 941f7d7..f1ef968 100644
      if ( !wxSystemOptions::GetOptionInt("msw.no-manifest-check") )
      {
          if ( GetComCtl32Version() < 610 )
-@@ -542,6 +547,7 @@ if you believe not using the manifest should remain supported.
+@@ -554,6 +559,7 @@ if you believe not using the manifest should remain supported.
              );
          }
      }
@@ -921,21 +920,23 @@ index 7c65e5a..b2e3468 100644
  
      return false;
  }
-diff --git a/src/msw/calctrl.cpp b/src/msw/calctrl.cpp
---- a/src/msw/calctrl.cpp
-+++ b/src/msw/calctrl.cpp
-@@ -34,6 +34,94 @@
- #include "wx/renderer.h"
- #include <uxtheme.h>
+diff --git a/src/msw/darkmode.cpp b/src/msw/darkmode.cpp
+index 5076058..6ddba60 100644
+--- a/src/msw/darkmode.cpp
++++ b/src/msw/darkmode.cpp
+@@ -150,6 +150,95 @@ wxDarkModeSettings::~wxDarkModeSettings() = default;
+ 
+ #include <memory>
  
 +// MCGRIDINFO and the part, flag and message constants that go with it are
 +// Vista and the headers only declare them from NTDDI 0x06000000, so a build
 +// targeting XP does not see them at all and does not compile. Re-declare them
 +// here with the values <commctrl.h> gives them. Nothing else is needed: the
-+// only use is the dark mode custom paint below, which XP never reaches
-+// because it has no dark mode, and MCM_GETCALENDARGRIDINFO would in any case
-+// simply fail on a comctl32 that does not know it, leaving the zeroed
-+// WinStruct the drawing code already copes with.
++// only use is CalendarPaint() below, the calendar's dark mode custom paint,
++// which XP never reaches because it has no dark mode, and
++// MCM_GETCALENDARGRIDINFO would in any case simply fail on a comctl32 that
++// does not know it, leaving the zeroed WinStruct the drawing code already
++// copes with.
 +#ifndef MCM_GETCALENDARGRIDINFO
 +
 +#define MCGIP_CALENDARCONTROL 0
@@ -991,11 +992,11 @@ diff --git a/src/msw/calctrl.cpp b/src/msw/calctrl.cpp
 +// <commctrl.h> has already defined the structure without them. Give the code
 +// that wants the new fields one of its own with the full layout instead.
 +//
-+// Only the dark mode mouse tracking below uses them, and it is unreachable on
-+// XP, which has no dark mode. wxCalendarCtrl::HitTest() deliberately keeps the
-+// structure the headers declare: it runs on every version, and WinStruct sets
-+// cbSize from the type, which is what tells comctl32 which layout it was
-+// handed.
++// Only CalendarMouseEvent() below uses them, and it is unreachable on XP,
++// which has no dark mode. wxCalendarCtrl::HitTest() in calctrl.cpp
++// deliberately keeps the structure the headers declare: it runs on every
++// version, and WinStruct sets cbSize from the type, which is what tells
++// comctl32 which layout it was handed.
 +#if NTDDI_VERSION >= 0x06000000
 +
 +typedef MCHITTESTINFO wxMCHITTESTINFO;
@@ -1016,23 +1017,10 @@ diff --git a/src/msw/calctrl.cpp b/src/msw/calctrl.cpp
 +
 +#endif
 +
- // ----------------------------------------------------------------------------
- // constants
- // ----------------------------------------------------------------------------
-@@ -517,7 +605,7 @@
-     if ( wxMSWDarkMode::IsActive() )
-     {
-         // Get mouse position as cell column and row.
--        WinStruct<MCHITTESTINFO> ht;
-+        WinStruct<wxMCHITTESTINFO> ht;
-         ht.pt.x = event.GetPosition().x;
-         ht.pt.y = event.GetPosition().y;
-         ::SendMessage(m_hWnd, MCM_HITTEST, 0, (LPARAM)&ht);
-diff --git a/src/msw/darkmode.cpp b/src/msw/darkmode.cpp
-index 652ea68..d40269f 100644
---- a/src/msw/darkmode.cpp
-+++ b/src/msw/darkmode.cpp
-@@ -858,7 +858,7 @@ HandleMenuMessage(WXLRESULT* result,
+ #if wxUSE_LOG_TRACE
+ static const char* TRACE_DARKMODE = "msw-darkmode";
+ #endif // wxUSE_LOG_TRACE
+@@ -859,7 +948,7 @@ HandleMenuMessage(WXLRESULT* result,
                      drawTextFlags |= DT_HIDEPREFIX;
  
                  wxUxThemeHandle menuTheme(w, L"Menu");
@@ -1041,6 +1029,15 @@ index 652ea68..d40269f 100644
                                    buf, mii.cch, drawTextFlags, rcItem,
                                    &textOpts);
              }
+@@ -1411,7 +1500,7 @@ CalendarMouseEvent(HWND hwnd, WXUINT msg, LPARAM lParam, wxDateTime& mousePos)
+     bool inBody = false;
+     if ( msg == WM_MOUSEMOVE )
+     {
+-        WinStruct<MCHITTESTINFO> ht;
++        WinStruct<wxMCHITTESTINFO> ht;
+         ht.pt.x = GET_X_LPARAM(lParam);
+         ht.pt.y = GET_Y_LPARAM(lParam);
+         ::SendMessage(hwnd, MCM_HITTEST, 0, (LPARAM)&ht);
 diff --git a/src/msw/datectrl.cpp b/src/msw/datectrl.cpp
 index 4abb620..5c30724 100644
 --- a/src/msw/datectrl.cpp
@@ -1298,10 +1295,10 @@ index 130b91d..b582a28 100644
    if ( m_dwLastError != ERROR_SUCCESS &&
            m_dwLastError != ERROR_FILE_NOT_FOUND ) {
 diff --git a/src/msw/renderer.cpp b/src/msw/renderer.cpp
-index 3f5cfaf..2cadca9 100644
+index 0df0e98..282daec 100644
 --- a/src/msw/renderer.cpp
 +++ b/src/msw/renderer.cpp
-@@ -1256,7 +1256,7 @@ void wxRendererXP::DrawItemText(wxWindow* win,
+@@ -1246,7 +1246,7 @@ void wxRendererXP::DrawItemText(wxWindow* win,
                  break;
          }
  
@@ -1352,7 +1349,7 @@ index d9e599b..590c0c2 100644
      else if ( flags & wxICON_INFORMATION )
          notifyData.dwInfoFlags |= NIIF_INFO;
 diff --git a/src/msw/taskdlg.cpp b/src/msw/taskdlg.cpp
-index f22828d..22dd893 100644
+index 6133bd3..e37666b 100644
 --- a/src/msw/taskdlg.cpp
 +++ b/src/msw/taskdlg.cpp
 @@ -32,6 +32,12 @@
@@ -1368,14 +1365,14 @@ index f22828d..22dd893 100644
  #if wxUSE_DARK_MODE
  
  #include "wx/dynlib.h"
-@@ -1309,3 +1315,5 @@ void wxMSWDarkMode::RemoveFromTaskDialog(HWND hwnd)
+@@ -1310,3 +1316,5 @@ void wxMSWDarkMode::RemoveFromTaskDialog(HWND hwnd)
      wxUnusedVar(hwnd);
  #endif // wxUSE_DARK_MODE
  }
 +
 +#endif // task dialogs available
 diff --git a/src/msw/toolbar.cpp b/src/msw/toolbar.cpp
-index bbb0cfa..9c62603 100644
+index c20e0a4..12415eb 100644
 --- a/src/msw/toolbar.cpp
 +++ b/src/msw/toolbar.cpp
 @@ -93,6 +93,17 @@
@@ -2013,7 +2010,7 @@ index f861261..33b3007 100644
                                   const wchar_t* classes,
                                   const wchar_t* classesDark)
 diff --git a/src/msw/window.cpp b/src/msw/window.cpp
-index f8e0c6c..2fedb14 100644
+index ef52d14..5b6a215 100644
 --- a/src/msw/window.cpp
 +++ b/src/msw/window.cpp
 @@ -871,6 +871,8 @@ void wxWindowMSW::WarpPointer(int x, int y)
@@ -2041,7 +2038,7 @@ index f8e0c6c..2fedb14 100644
  void wxWindowMSW::MSWUpdateUIState(int action, int state)
  {
      // we send WM_CHANGEUISTATE so if nothing needs changing then the system
-@@ -3583,6 +3594,7 @@ wxWindowMSW::MSWHandleMessage(WXLRESULT *result,
+@@ -3568,6 +3579,7 @@ wxWindowMSW::MSWHandleMessage(WXLRESULT *result,
              }
              break;
  
@@ -2049,7 +2046,7 @@ index f8e0c6c..2fedb14 100644
          case WM_GESTURE:
          {
              HGESTUREINFO hGestureInfo = reinterpret_cast<HGESTUREINFO>(lParam);
-@@ -3661,12 +3673,15 @@ wxWindowMSW::MSWHandleMessage(WXLRESULT *result,
+@@ -3646,12 +3658,15 @@ wxWindowMSW::MSWHandleMessage(WXLRESULT *result,
              // handled, otherwise we still pass them to DefWindowProc().
              processed = HandleTouch(wParam, lParam);
              break;
@@ -2065,7 +2062,7 @@ index f8e0c6c..2fedb14 100644
  
          // CTLCOLOR messages are sent by children to query the parent for their
          // colors
-@@ -6463,6 +6478,11 @@ void wxWindowMSW::GenerateMouseLeave()
+@@ -6448,6 +6463,11 @@ void wxWindowMSW::GenerateMouseLeave()
  // Gesture events
  // ---------------------------------------------------------------------------
  
@@ -2077,7 +2074,7 @@ index f8e0c6c..2fedb14 100644
  bool wxWindowMSW::InitGestureEvent(wxGestureEvent& event,
                                     const wxPoint& pt,
                                     WXDWORD flags)
-@@ -6640,9 +6660,67 @@ bool wxWindowMSW::HandleTouch(WXWPARAM wParam, WXLPARAM lParam)
+@@ -6625,9 +6645,67 @@ bool wxWindowMSW::HandleTouch(WXWPARAM wParam, WXLPARAM lParam)
      return allHandled;
  }
  
@@ -2145,7 +2142,7 @@ index f8e0c6c..2fedb14 100644
      wxEventType type;
      switch( message )
      {
-@@ -6734,6 +6812,17 @@ bool wxWindowMSW::HandlePointer(WXUINT message, WXWPARAM wParam, WXLPARAM lParam
+@@ -6719,6 +6797,17 @@ bool wxWindowMSW::HandlePointer(WXUINT message, WXWPARAM wParam, WXLPARAM lParam
      return HandleWindowEvent(event);;
  }
  
