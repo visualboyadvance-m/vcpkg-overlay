@@ -1190,7 +1190,7 @@ index 5076058..49c3a5d 100644
 +    backCompat.EndBufferedPaint(hbp, true);
      ::EndPaint(hwnd, &ps);
  }
- 
+ #endif // wxUSE_CALENDARCTRL
 diff --git a/src/msw/datectrl.cpp b/src/msw/datectrl.cpp
 index 4abb620..5c30724 100644
 --- a/src/msw/datectrl.cpp
